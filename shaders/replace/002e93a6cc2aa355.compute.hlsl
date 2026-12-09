@@ -4300,6 +4300,7 @@ void comp_main()
         float _17607 = min(_17606, 0.0f);
         uint _17616 = uint(((_17605 & 2147483647u) > 2139095040u) ? min(_17607, 64.0f) : max(_17607, min(max(_17606, 0.0f), 64.0f)));
         heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_108 + 512u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_270, _271)] = asfloat(_17616).xxxx;
+        uint tile_word_w = 0u; // larp: lane-local copy of the tile word (see below)
         if (0u == ((_106 << 2u) + _103))
         {
             uint _17633 = min((((_108 + 384u) >> 5u) << 2u), 2147483584u);
@@ -4437,18 +4438,23 @@ void comp_main()
             uint _17859 = 256u + _17819;
             uint _17861 = _17858 ? _17859 : _17485;
             _79[512u] = _17861;
+            tile_word_w = _17861;
             heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_108 + 640u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_270, _271)] = asfloat(_17861).xxxx;
             heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_108 + 544u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_270, _271)] = asfloat(_17858 ? _17859 : _17483).xxxx;
             heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_108 + 480u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_270, _271)] = asfloat(_240).xxxx;
         }
+        // larp: the tile's word above is written by one lane and read by all with no barrier between,
+        // a race on the host (the console's wave ran in lockstep). Take it from the writing lane instead.
+        uint4 tile_writer = WaveActiveBallot(0u == ((_106 << 2u) + _103));
+        uint tile_word = (tile_writer.x != 0u) ? WaveReadLaneAt(tile_word_w, firstbitlow(tile_writer.x)) : _79[512u];
         float _17872 = float(_17485);
         uint _17877 = min((((_108 + 576u) >> 5u) << 2u), 2147483584u);
         precise float _17880 = 0.0039215688593685626983642578125f * _17872;
         uint _17887 = min((((_108 + 608u) >> 5u) << 2u), 2147483584u);
         precise float _17888 = 0.5f + float(_17483);
         uint _17890 = uint(_17888);
-        uint _17895 = 4294967040u + _79[512u];
-        bool _17901 = (255u < _79[512u]) ? (!(_826 > _17895)) : true;
+        uint _17895 = 4294967040u + tile_word;
+        bool _17901 = (255u < tile_word) ? (!(_826 > _17895)) : true;
         if (!_17901)
         {
             uint4 _17911 = asuint(table_cbv(asuint(asfloat(_54.Load<uint>((_119 >> 2u) * 4 + 0))), 5u));
