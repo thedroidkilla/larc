@@ -3796,8 +3796,8 @@ void comp_main()
                         precise float _15967 = 0.01587301678955554962158203125f * _15966;
                         float _15970 = (_15966 == 0.0f) ? 0.0f : _15967;
                         precise float _15974 = _15970 * _15970;
-                        _18930 = asuint(float(((_15961 >> 6u) & 3u) & 255u));
-                        _18931 = asuint((_15970 == 0.0f) ? 0.0f : _15974);
+                        _18930 = asuint(3.0f); // larp: the atlas the light draws read holds plain visibility, no class: a settled history
+                        _18931 = asuint(0.0039215688593685626983642578125f * float(_15961 & 255u)); // larp: plain visibility round(255 v)
                     }
                     else
                     {
@@ -4083,8 +4083,8 @@ void comp_main()
                         precise float _16715 = 0.01587301678955554962158203125f * _16714;
                         float _16717 = (_16714 == 0.0f) ? 0.0f : _16715;
                         precise float _16721 = _16717 * _16717;
-                        _18928 = asuint((_16717 == 0.0f) ? 0.0f : _16721);
-                        _18929 = asuint(float(((_16709 >> 6u) & 3u) & 255u));
+                        _18928 = asuint(0.0039215688593685626983642578125f * float(_16709 & 255u)); // larp: plain visibility round(255 v)
+                        _18929 = asuint(3.0f); // larp: the atlas the light draws read holds plain visibility, no class: a settled history
                     }
                     else
                     {
@@ -4465,7 +4465,7 @@ void comp_main()
             uint _17954 = (((4u & (~(_134 << 2u))) + 4u) * (_17895 - (_17948 * _17912))) + _347;
             float _17955 = asfloat((((3u < _17890) ? 3u : _17890) << 6u) | uint(mad(63.0f, sqrt((_17872 == 0.0f) ? 0.0f : _17880), 0.5f)));
             heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((_17877 >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_17954, _17951)] = _17955.xxxx;
-            heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((_17887 >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_17954, _17951)] = _17955.xxxx;
+            heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((_17887 >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_17954, _17951)] = asfloat(uint(mad(255.0f, ((float(asuint(_17955) & 63u) * 0.015873016f) * (float(asuint(_17955) & 63u) * 0.015873016f)), 0.5f))).xxxx; // larp: the light draws' copy as plain visibility round(255 v), as they read it (and as flat tiles are)
         }
         float _17976 = float(_17487);
         precise float _17978 = 0.0039215688593685626983642578125f * _17976;
@@ -4487,7 +4487,7 @@ void comp_main()
             uint _18043 = (((4u & (~(_134 << 2u))) + 4u) * (_17895 - (_18037 * _18000))) + (1u | _347);
             float _18044 = asfloat((((3u < _17983) ? 3u : _17983) << 6u) | uint(mad(63.0f, sqrt((_17976 == 0.0f) ? 0.0f : _17978), 0.5f)));
             heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((_17877 >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_18043, _18040)] = _18044.xxxx;
-            heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((_17887 >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_18043, _18040)] = _18044.xxxx;
+            heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((_17887 >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_18043, _18040)] = asfloat(uint(mad(255.0f, ((float(asuint(_18044) & 63u) * 0.015873016f) * (float(asuint(_18044) & 63u) * 0.015873016f)), 0.5f))).xxxx; // larp: the light draws' copy as plain visibility round(255 v), as they read it (and as flat tiles are)
         }
     }
 }

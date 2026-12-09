@@ -408,6 +408,7 @@ void comp_main()
     uint _1052 = _925 ? (((_925 ? ((_938 & 4294901760u) | ((((_951 > 2139095040u) ? (((_951 >> 13u) & 1023u) | 32256u) : ((_951 < 947912704u) ? (_978 + (((_977 >> _979) & 1u) & (uint((_977 & ((1u << _979) - 1u)) != 0u) | (_978 & 1u)))) : ((_951 == 2139095040u) ? 31744u : ((_959 >= 31744u) ? 31744u : _959)))) | ((_938 >> 16u) & 32768u)) & 65535u)) : _938) & 65535u) | _1050) : _938;
     uint _1055 = _925 ? uint(asfloat(_925 ? asuint(_943) : _177)) : _177;
     uint _1068 = ((_925 ? ((3u < _1055) ? 3u : _1055) : _177) << 6u) | (_925 ? uint(asfloat(_925 ? asuint(mad(63.0f, asfloat(_925 ? asuint(sqrt(asfloat(_938))) : _928), 0.5f)) : _928)) : _928);
+    _1068 = uint(((1u & _175) == 1u) ? (17u * uint(mad(15.0f, saturate(asfloat(_938)), 0.5f))) : uint(mad(255.0f, saturate(asfloat(_938)), 0.5f))); // larp: the output as plain visibility, as the light draws read it (and as the trace passes read it back as history): round(255 v) with 8-wide tiles, round(15 v) in both nibbles with 4-wide ones (bit 0 of +0x88; the light draws take a nibble by the pixel's parity). From the linear value: in the eight-reads path it may pass 1, and the packed code (min(3, k) << 6) | round(63 sqrt v) would carry into the class bits
     uint _1069 = _925 ? _1068 : _73;
     uint _1072 = _925 ? ((_78 + (_925 ? (_73 << 3u) : _482)) << 2u) : _928;
     uint _1074 = _925 ? (_327 + _78) : _482;
@@ -1553,6 +1554,7 @@ void comp_main()
     precise float _5355 = 0.5f + asfloat(_1102 ? (_4850 ? _1074 : (_1102 ? asuint((_4837 || (_4843 == 0.0f)) ? 0.0f : _4844) : _4805)) : _4805);
     uint _5369 = _1102 ? ((_925 ? false : (0.0f == asfloat(_4824))) ? 0u : (_1102 ? uint(asfloat(_1102 ? asuint(_5355) : _5349)) : _5349)) : _5349;
     uint _5377 = ((_1102 ? ((3u < _5369) ? 3u : _5369) : _5349) << 6u) | (_1102 ? uint(asfloat(_1102 ? asuint(mad(63.0f, asfloat(_1102 ? asuint(sqrt(asfloat(_5349))) : _5303), 0.5f)) : _5303)) : _5303);
+    _5377 = uint(((1u & _175) == 1u) ? (17u * uint(mad(15.0f, saturate(asfloat(_5349)), 0.5f))) : uint(mad(255.0f, saturate(asfloat(_5349)), 0.5f))); // larp: the output as plain visibility, as the light draws read it (and as the trace passes read it back as history): round(255 v) with 8-wide tiles, round(15 v) in both nibbles with 4-wide ones (bit 0 of +0x88; the light draws take a nibble by the pixel's parity). From the linear value: in the eight-reads path it may pass 1, and the packed code (min(3, k) << 6) | round(63 sqrt v) would carry into the class bits
     if (_1102)
     {
         heap_RWTexture2D_float4(min(tl_1_288, NULL_SLOT))[uint2(_1102 ? (_328 + _1078) : _328, _1102 ? (_1077 + _1079) : _5349)] = float4(asfloat(_1102 ? _5377 : _5303), asfloat(_1102 ? _5377 : _1079), asfloat(_1102 ? _5377 : _1078), asfloat(_1102 ? _5377 : _1077));

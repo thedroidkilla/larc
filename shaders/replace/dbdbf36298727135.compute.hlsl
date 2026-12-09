@@ -7687,8 +7687,8 @@ void comp_main()
                                 precise float _31245 = 0.01587301678955554962158203125f * _31241;
                                 float _31248 = (_31241 == 0.0f) ? 0.0f : _31245;
                                 precise float _31249 = _31248 * _31248;
-                                _35451 = asuint((_31248 == 0.0f) ? 0.0f : _31249);
-                                _35452 = asuint(float(((_31236 >> 6u) & 3u) & 255u));
+                                _35451 = asuint(0.0039215688593685626983642578125f * float(_31236 & 255u)); // larp: plain visibility round(255 v)
+                                _35452 = asuint(3.0f); // larp: the atlas the light draws read holds plain visibility, no class: a settled history
                             }
                             else
                             {
@@ -8011,8 +8011,8 @@ void comp_main()
                                 precise float _32114 = 0.01587301678955554962158203125f * _32110;
                                 float _32116 = (_32110 == 0.0f) ? 0.0f : _32114;
                                 precise float _32117 = _32116 * _32116;
-                                _35449 = asuint(float(((_32105 >> 6u) & 3u) & 255u));
-                                _35450 = asuint((_32116 == 0.0f) ? 0.0f : _32117);
+                                _35449 = asuint(3.0f); // larp: the atlas the light draws read holds plain visibility, no class: a settled history
+                                _35450 = asuint(0.0039215688593685626983642578125f * float(_32105 & 255u)); // larp: plain visibility round(255 v)
                             }
                             else
                             {
@@ -8437,7 +8437,7 @@ void comp_main()
                     uint _33750 = (((4u & (~(_149 << 2u))) + 4u) * (_33683 - (_33744 * _33708))) + _409;
                     float _33751 = asfloat((((3u < _33678) ? 3u : _33678) << 6u) | uint(mad(63.0f, sqrt((_33660 == 0.0f) ? 0.0f : _33668), 0.5f)));
                     heap_RWTexture2D_float4(min(asuint(asfloat(table_lists.Load<uint>((_33665 >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_33750, _33747)] = _33751.xxxx;
-                    heap_RWTexture2D_float4(min(asuint(asfloat(table_lists.Load<uint>((_33675 >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_33750, _33747)] = _33751.xxxx;
+                    heap_RWTexture2D_float4(min(asuint(asfloat(table_lists.Load<uint>((_33675 >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_33750, _33747)] = asfloat(uint(mad(255.0f, ((float(asuint(_33751) & 63u) * 0.015873016f) * (float(asuint(_33751) & 63u) * 0.015873016f)), 0.5f))).xxxx; // larp: the light draws' copy as plain visibility round(255 v), as they read it (and as flat tiles are)
                 }
                 float _33772 = float(_33229);
                 precise float _33774 = 0.0039215688593685626983642578125f * _33772;
@@ -8461,7 +8461,7 @@ void comp_main()
                     uint _33847 = (((4u & (~(_149 << 2u))) + 4u) * (_33683 - (_33841 * _33805))) + (1u | _409);
                     float _33848 = asfloat((((3u < _33779) ? 3u : _33779) << 6u) | uint(mad(63.0f, sqrt((_33772 == 0.0f) ? 0.0f : _33774), 0.5f)));
                     heap_RWTexture2D_float4(min(asuint(asfloat(table_lists.Load<uint>((_33665 >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_33847, _33844)] = _33848.xxxx;
-                    heap_RWTexture2D_float4(min(asuint(asfloat(table_lists.Load<uint>((_33675 >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_33847, _33844)] = _33848.xxxx;
+                    heap_RWTexture2D_float4(min(asuint(asfloat(table_lists.Load<uint>((_33675 >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_33847, _33844)] = asfloat(uint(mad(255.0f, ((float(asuint(_33848) & 63u) * 0.015873016f) * (float(asuint(_33848) & 63u) * 0.015873016f)), 0.5f))).xxxx; // larp: the light draws' copy as plain visibility round(255 v), as they read it (and as flat tiles are)
                 }
             }
             _35267 = _36554;

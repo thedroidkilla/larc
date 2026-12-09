@@ -413,6 +413,7 @@ void comp_main()
     uint _1058 = _926 ? uint(asfloat(_926 ? asuint(_944) : _929)) : _929;
     uint _1066 = _926 ? ((3u < _1058) ? 3u : _1058) : _929;
     uint _1071 = (_1066 << 6u) | (_926 ? uint(asfloat(_926 ? asuint(mad(63.0f, asfloat(_926 ? asuint(sqrt(asfloat(_939))) : _930), 0.5f)) : _930)) : _930);
+    _1071 = uint(((1u & _178) == 1u) ? (17u * uint(mad(15.0f, saturate(asfloat(_939)), 0.5f))) : uint(mad(255.0f, saturate(asfloat(_939)), 0.5f))); // larp: the output as plain visibility, as the light draws read it (and as the trace passes read it back as history): round(255 v) with 8-wide tiles, round(15 v) in both nibbles with 4-wide ones (bit 0 of +0x88; the light draws take a nibble by the pixel's parity). From the linear value: in the eight-reads path it may pass 1, and the packed code (min(3, k) << 6) | round(63 sqrt v) would carry into the class bits
     uint _1072 = _926 ? _1071 : _73;
     uint _1075 = _926 ? ((_78 + (_926 ? (_73 << 3u) : _483)) << 2u) : _930;
     uint _1077 = _926 ? (_328 | _83) : _483;
@@ -1557,6 +1558,7 @@ void comp_main()
     precise float _5357 = 0.5f + asfloat(_1103 ? (_4852 ? _1077 : (_1103 ? asuint((_4839 || (_4845 == 0.0f)) ? 0.0f : _4846) : _4805)) : _4805);
     uint _5371 = _1103 ? ((_926 ? false : (0.0f == asfloat(_4826))) ? 0u : (_1103 ? uint(asfloat(_1103 ? asuint(_5357) : _5351)) : _5351)) : _5351;
     uint _5379 = ((_1103 ? ((3u < _5371) ? 3u : _5371) : _5351) << 6u) | (_1103 ? uint(asfloat(_1103 ? asuint(mad(63.0f, asfloat(_1103 ? asuint(sqrt(asfloat(_5351))) : _5305), 0.5f)) : _5305)) : _5305);
+    _5379 = uint(((1u & _178) == 1u) ? (17u * uint(mad(15.0f, saturate(asfloat(_5351)), 0.5f))) : uint(mad(255.0f, saturate(asfloat(_5351)), 0.5f))); // larp: the output as plain visibility, as the light draws read it (and as the trace passes read it back as history): round(255 v) with 8-wide tiles, round(15 v) in both nibbles with 4-wide ones (bit 0 of +0x88; the light draws take a nibble by the pixel's parity). From the linear value: in the eight-reads path it may pass 1, and the packed code (min(3, k) << 6) | round(63 sqrt v) would carry into the class bits
     if (_1103)
     {
         heap_RWTexture2D_float4(min(tl_1_288, NULL_SLOT))[uint2(_1103 ? (_328 | _1079) : _328, _1103 ? (_1078 + _1080) : _5351)] = float4(asfloat(_1103 ? _5379 : _5305), asfloat(_1103 ? _5379 : _1080), asfloat(_1103 ? _5379 : _1079), asfloat(_1103 ? _5379 : _1078));
