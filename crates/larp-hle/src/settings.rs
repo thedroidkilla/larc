@@ -793,7 +793,7 @@ pub fn load(path: PathBuf) {
     #[cfg(windows)]
     {
         larp_gpu::on_presenter_message(Some(
-            crate::modules::gameinput::mouse::handle_window_message,
+            crate::modules::lifecycle::presenter_message,
         ));
     }
 }
