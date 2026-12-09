@@ -2521,7 +2521,7 @@ pub fn host_float_bits() -> u32 {
     });
     // Experimental Arc opt-in: the B570 passed native FMax/FMin edge cases,
     // but med3 failed on subnormals. Only bit 0 is allowed on Intel;
-    // max_min further scopes it to two measured shader hashes.
+    // max_min further scopes it to measured shader hashes.
     if host_is_intel() {
         return bits & 1;
     }
@@ -5457,7 +5457,10 @@ impl<'a> Lower<'a> {
         let r = self.binary(if max { 35 } else { 36 }, a, b);
         // NVIDIA native FMax/FMin (ported from longroad 630bdb4 / VIctory-RTX 7ef45ba4).
         if host_float_bits() & 1 != 0
-            && (!host_is_intel() || matches!(super::by_hash::current_hash(), 0x512416d975ace48b | 0x5b6eed17c131f881))
+            && (!host_is_intel() || matches!(super::by_hash::current_hash(),
+                0x512416d975ace48b | 0x5b6eed17c131f881
+                | 0x776d835da5ffa646 | 0x8bbcbda6008eaa37 | 0x87df99711607dd60
+                | 0x6f225b641c5b0708 | 0x0c028454b58543f0))
         {
             return r;
         }
