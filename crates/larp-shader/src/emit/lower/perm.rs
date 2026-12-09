@@ -36,6 +36,9 @@ impl Lower<'_> {
     /// already clears every other bit), sign bytes of one source become one arithmetic shift and
     /// a mask (omitted for `0xFFFF_FFFF`), and `0xFF` bytes fold into one constant.
     pub(super) fn perm_constant(&mut self, a: V, b: V, sel: u32) -> V {
+        if super::intel_forms() & super::INTEL_BYTE_PERM != 0 {
+            return self.perm_constant_intel(a, b, sel);
+        }
         let c = self.cur;
         // (source, left shift in bits, negative right) -> result bit mask
         let mut moves: Vec<(bool, i32, u32)> = Vec::new();
@@ -104,6 +107,48 @@ impl Lower<'_> {
             r = self.s.m.bin(c, Bin::Or, r, p);
         }
         r
+    }
+
+    /// Intel-safe lowering of constant-selector `v_perm_b32`: extracts each result byte
+    /// independently (shift right, mask `0xFF`, shift left, OR) without coalescing into the
+    /// 4-way `bswap` idiom that Intel IGC on Xe2 miscompiles (`0x0405_0607`).
+    fn perm_constant_intel(&mut self, a: V, b: V, sel: u32) -> V {
+        let c = self.cur;
+        let ff = self.s.m.i32(0xFF);
+        let k16 = self.s.m.i32(16);
+        let k31 = self.s.m.i32(31);
+        let mut r: Option<V> = None;
+        for i in 0..4u32 {
+            let mut lane = match byte(sel >> (8 * i) & 0xFF) {
+                Byte::Data(src, j) => {
+                    let mut x = if src { a } else { b };
+                    if j > 0 {
+                        let sh = self.s.m.i32(8 * j);
+                        x = self.s.m.bin(c, Bin::LShr, x, sh);
+                    }
+                    self.s.m.bin(c, Bin::And, x, ff)
+                }
+                Byte::Sign(src, high) => {
+                    let mut x = if src { a } else { b };
+                    if !high {
+                        x = self.s.m.bin(c, Bin::Shl, x, k16);
+                    }
+                    let x = self.s.m.bin(c, Bin::AShr, x, k31);
+                    self.s.m.bin(c, Bin::And, x, ff)
+                }
+                Byte::Zero => continue,
+                Byte::Ones => ff,
+            };
+            if i > 0 {
+                let at = self.s.m.i32(8 * i);
+                lane = self.s.m.bin(c, Bin::Shl, lane, at);
+            }
+            r = Some(match r {
+                None => lane,
+                Some(acc) => self.s.m.bin(c, Bin::Or, acc, lane),
+            });
+        }
+        r.unwrap_or_else(|| self.s.m.i32(0))
     }
 
     /// `v_perm_b32` with a selector known only at run time. Selector bytes 0-15 index the 16 bytes
@@ -400,12 +445,27 @@ mod tests {
             unsafe {
                 let factory: IDXGIFactory4 =
                     CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).map_err(err)?;
+                let sdk: Option<ID3D12DeviceFactory> = if let Ok(path) = std::env::var("LARP_PERM_TEST_SDK_PATH") {
+                    let path = std::ffi::CString::new(path).map_err(|e| e.to_string())?;
+                    let mut config: Option<ID3D12SDKConfiguration1> = None;
+                    D3D12GetInterface(&CLSID_D3D12SDKConfiguration, &mut config).map_err(err)?;
+                    let config = config.ok_or("no SDK configuration")?;
+                    Some(config.CreateDeviceFactory(620, windows::core::PCSTR(path.as_ptr().cast())).map_err(err)?)
+                } else { None };
                 let mut device: Option<ID3D12Device> = None;
                 if warp {
                     let adapter: IDXGIAdapter = factory.EnumWarpAdapter().map_err(err)?;
-                    D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).map_err(err)?;
+                    if let Some(sdk) = &sdk {
+                        sdk.CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).map_err(err)?;
+                    } else {
+                        D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).map_err(err)?;
+                    }
                 } else {
-                    D3D12CreateDevice(None, D3D_FEATURE_LEVEL_12_0, &mut device).map_err(err)?;
+                    if let Some(sdk) = &sdk {
+                        sdk.CreateDevice(None, D3D_FEATURE_LEVEL_12_0, &mut device).map_err(err)?;
+                    } else {
+                        D3D12CreateDevice(None, D3D_FEATURE_LEVEL_12_0, &mut device).map_err(err)?;
+                    }
                     if let Some(made) = &device
                         && let Ok(adapter) =
                             factory.EnumAdapterByLuid::<IDXGIAdapter1>(made.GetAdapterLuid())
@@ -685,6 +745,20 @@ mod tests {
 
         #[test]
         fn perm_b32_constant_and_dynamic_selectors_match_rdna2() {
+            struct RestoreForms(Option<u8>);
+            impl Drop for RestoreForms {
+                fn drop(&mut self) {
+                    crate::emit::lower::TEST_INTEL_FORMS.set(self.0);
+                }
+            }
+            let hardware = device(false).expect("hardware SM 6.6 required for this targeted validation");
+            let factory: IDXGIFactory4 = unsafe { CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)) }.unwrap();
+            let adapter = unsafe { factory.EnumAdapterByLuid::<IDXGIAdapter1>(hardware.device.GetAdapterLuid()) }.unwrap();
+            let desc = unsafe { adapter.GetDesc1() }.unwrap();
+            eprintln!("permutation hardware: {} vendor={:#x}", String::from_utf16_lossy(&desc.Description).trim_end_matches('\0'), desc.VendorId);
+            let on = desc.VendorId == 0x8086 && std::env::var("LARP_PERM_TEST_LEGACY").as_deref() != Ok("1");
+            let _restore = RestoreForms(crate::emit::lower::TEST_INTEL_FORMS.replace(Some(if on { crate::emit::lower::INTEL_BYTE_PERM } else { 0 })));
+            eprintln!("Intel byte permutation workaround: {on}");
             fn perm_model(a: u32, b: u32, sel: u32) -> u32 {
                 let mut out = 0;
                 for i in 0..4 {
@@ -716,6 +790,7 @@ mod tests {
             let b = 0x11_99_22_FFu32;
             let sels = [
                 0x0405_0607u32,
+                0x0001_0203,
                 0x0504_0100,
                 0x0302_0100,
                 0x0A0A_0504,
