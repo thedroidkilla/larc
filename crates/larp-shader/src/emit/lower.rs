@@ -13374,7 +13374,22 @@ impl<'a> Lower<'a> {
                     let f = half(self, h)?.ok_or("a packed input half no element holds")?;
                     self.as_int(f)
                 } else if f16 {
-                    let f = half(self, h)?.ok_or("a packed input half no element holds")?;
+                    // v_interp_p2_f16 obeys omod and clamp and writes the half opsel names
+                    // (the high one too), as the console does: blocky smoke, fire and blood
+                    // otherwise. From Gimzzy-Larp 2.0.0 (`finish_f16`).
+                    let mut f = half(self, h)?.ok_or("a packed input half no element holds")?;
+                    if let Fields::Valu(v) = &inst.fields {
+                        if v.omod != 0 {
+                            let factor = [1.0f32, 2.0, 4.0, 0.5][usize::from(v.omod)];
+                            let factor = self.s.m.f32(factor.to_bits());
+                            f = self.s.m.bin(c, Bin::Mul, f, factor);
+                        }
+                        if v.clamp {
+                            f = self.unary(7, f);
+                        }
+                        let h = to_f16(self, f);
+                        return self.write_half(inst, h, None);
+                    }
                     let lo = to_f16(self, f);
                     self.low_half(inst, reg, lo)
                 } else if matches!(eval, Eval::Mode(1)) {
@@ -16522,6 +16537,58 @@ mod int_image_load_tests {
         let (user_data, dxil) = lower_with_user_zero(false);
         assert!(user_data.iter().all(|u| u.root != zero), "{user_data:?}");
         assert_eq!(dxil, emit_image_load_cs_with(image_load_2d(5, 1, 16, 1), &[vop1(0x006, 0, 256 + 5)]));
+    }
+
+    /// Exercise real VOP3 interpolation instructions, not just a model of their modifiers.
+    #[test]
+    fn fp16_interpolation_modifiers_and_destination_half() {
+        use crate::native::{PsInput, Usage};
+        let emit = |omod: u32, clamp: bool, high: bool| {
+            let mut words = vec![vop1(0x001, 4, 0xff), 0x3c003800];
+            words.extend_from_slice(&vop3(0x342, 3, 0, 256, 128));
+            let mut second = vop3(0x35a, 4, 0, 257, 259);
+            second[0] |= (u32::from(high) << 14) | (u32::from(clamp) << 15);
+            second[1] |= omod << 27;
+            words.extend_from_slice(&second);
+            words.extend_from_slice(&[0xF800_180F, 0x0404_0404, S_ENDPGM]);
+            let native = NativeProgram {
+                stage: HwStage::Ps, wave64: false, vgprs: 8,
+                layout: vec![], used: vec![],
+                io: StageIo::Ps {
+                    inputs: vec![PsInput { usage: Usage::Generic, row: 0, mask: 1, attr: 0,
+                        flat: false, fp16: true, pack2: false, row2: 0 }],
+                    input_addr: 2, db_shader_control: 0, patches: vec![],
+                },
+                code: words.iter().flat_map(|w| w.to_le_bytes()).collect(),
+            };
+            let p = ir::build(&native.code, false, 8).expect("ir");
+            let st = structure::structure(&p).expect("structure");
+            let res = resource::track(&p, &native.layout, native.stage, Some(&st)).expect("resources");
+            let stage_io = io::raise(&p, &native).expect("io");
+            let input = super::SigElement { name: "TEXCOORD".into(), index: 0, kind: 0,
+                comp: 9, interp: 0, row: Some(0), col: 0, cols: 1, usage: 0, half: false };
+            let target = super::SigElement { name: "SV_Target".into(), index: 0, kind: 16,
+                comp: 9, interp: 0, row: Some(0), col: 0, cols: 4, usage: 15, half: false };
+            let mut dxil = super::lower(&super::Parts { native: &native, p: &p, st: &st,
+                io: &stage_io, res: &res, inputs: vec![input], outputs: vec![target],
+                prims: vec![], mesh_stride: 0 }).expect("lower").dxil;
+            #[cfg(windows)]
+            {
+                let path = crate::emit::validator::Validator::default_path().expect("DXIL SDK validator");
+                crate::emit::validator::Validator::load(Some(&path)).expect("load validator")
+                    .validate(&mut dxil).expect("valid interpolation DXIL");
+            }
+            dxil
+        };
+        let plain = emit(0, false, false);
+        for omod in 1..=3 {
+            let modified = emit(omod, false, false);
+            assert_ne!(plain, modified, "omod {omod} must affect the translation");
+            assert!(binops(&modified) > binops(&plain), "omod must emit a multiply");
+        }
+        assert_ne!(plain, emit(0, true, false), "clamp must affect the translation");
+        assert_ne!(plain, emit(0, false, true), "high-half destination must affect the translation");
+        let _combined = emit(2, true, true);
     }
 
     /// A pixel program that reads its four root constants (user data 0 to 3, `s0..s3`) and
