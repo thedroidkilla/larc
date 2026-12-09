@@ -2516,6 +2516,12 @@ pub fn host_float_bits() -> u32 {
             }
         }).unwrap_or(0)
     });
+    // Experimental Arc opt-in: the B570 passed native FMax/FMin edge cases,
+    // but med3 failed on subnormals. Only bit 0 is allowed on Intel;
+    // max_min further scopes it to two measured shader hashes.
+    if host_is_intel() {
+        return bits & 1;
+    }
     resolve_host_float_bits(bits, host_nvidia())
 }
 
@@ -5447,7 +5453,9 @@ impl<'a> Lower<'a> {
         let c = self.cur;
         let r = self.binary(if max { 35 } else { 36 }, a, b);
         // NVIDIA native FMax/FMin (ported from longroad 630bdb4 / VIctory-RTX 7ef45ba4).
-        if host_float_bits() & 1 != 0 {
+        if host_float_bits() & 1 != 0
+            && (!host_is_intel() || matches!(super::by_hash::current_hash(), 0x512416d975ace48b | 0x5b6eed17c131f881))
+        {
             return r;
         }
         let (ia, ib) = (self.as_int(a), self.as_int(b));
@@ -7973,10 +7981,36 @@ impl<'a> Lower<'a> {
             && self.lds_meet.as_ref().is_none_or(|(all, _)| all[b]);
         if lds_barrier {
             // (not before a read where no write lies since they met, `lds_left_out`)
-            let left = self.lds_left.reads.contains(&(b, i));
+            // These two exact 64-lane shaders have eight write pairs to
+            // disjoint LDS addresses (1024 unique dwords across all lanes).
+            // No LDS reads occur between the writes. Keep the first write
+            // rendezvous (protects the previous iteration) and the first
+            // read rendezvous (publishes all writes), plus every other
+            // original meeting. The offsets were verified from native code.
+            let independent_write = name == "ds_write2_b32"
+                && match super::by_hash::current_hash() {
+                    0x0709e8356abd9082 => matches!(offset, 0x25c | 0x2bc | 0x320 | 0x390 | 0x400 | 0x470 | 0x4c8),
+                    0xe4576c6eca0f8ce3 => matches!(offset, 0x47c | 0x5ec | 0x764 | 0x7ec | 0x880 | 0x910 | 0x984),
+                    _ => false,
+                };
+            let left = self.lds_left.reads.contains(&(b, i)) || independent_write;
             self.lds_counts[usize::from(left)] += 1;
             lds_barrier = !left;
         }
+        // Experimental, restricted to three profiled shared-memory shaders.
+        // Within one unguarded IR block, consecutive LDS reads do not write
+        // shared memory. Keep the first read's fence and every write fence,
+        // all native barriers, and the complete split-wave path.
+        let consecutive_lds_read = matches!(super::by_hash::current_hash(), 0xf8425d3c03df62a0 | 0x7de0f9db96ddd295 | 0xe3730d3d043e0d90)
+            && self.left.is_empty()
+            && i > 0
+            && lds_use(inst) == LdsUse::Read
+            && lds_use(&self.x.p.blocks[b].insts[i - 1]) == LdsUse::Read
+            && self.x.st.guards[b][i].is_none()
+            && self.x.st.guards[b][i - 1].is_none()
+            && !super::wave::sections(self.x.p, b).iter().any(|(&start, sec)| {
+                (start..sec.end).contains(&(i - 1)) || (start..sec.end).contains(&i)
+            });
         let lds_wave_fence = !self.split_lds
             && self.x.native.stage == HwStage::Cs
             && self.s.threads.is_some()
@@ -7984,7 +8018,8 @@ impl<'a> Lower<'a> {
             && matches!(inst.fields, Fields::Ds { .. })
             && !(name.starts_with("ds_swizzle") || name.contains("permute"))
             && lds_wave_fence_on()
-            && !super::by_hash::current_no_lds_fence();
+            && !super::by_hash::current_no_lds_fence()
+            && !consecutive_lds_read;
         if live.is_none() || lds_barrier || lds_wave_fence {
             self.close_span();
         }

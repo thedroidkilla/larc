@@ -1986,10 +1986,55 @@ extern "system" fn fsr_render_size(fsr: usize, width: *mut i32, height: *mut i32
     h
 }
 
+/// Optional, build-specific TAA2 render ratio experiment. Mode 6 initializes
+/// its render and allocation ratios independently of the graphics setting.
+static TAA2_RATIOS: AtomicUsize = AtomicUsize::new(0);
+
+extern "system" fn taa2_half_ratios(object: usize) {
+    // SAFETY: the validated detour was placed before the title started.
+    let original: extern "system" fn(usize) =
+        unsafe { std::mem::transmute(TAA2_RATIOS.load(Ordering::Acquire)) };
+    original(object);
+    // The exact mode-6 method at 0x28f1e70 initializes +0x90 and +0x94.
+    // Its vtable methods +0x50 and +0x58 multiply output dimensions by
+    // these two floats. Preserve the allocation ratio so it covers
+    // the render size. Do not alter the title's output dimensions.
+    unsafe {
+        let render = (object + 0x90) as *mut f32;
+        let allocation = (object + 0x94) as *mut f32;
+        let before = (render.read(), allocation.read());
+        render.write(0.5);
+        // Preserve the original allocation ratio; only the viewport scale changes.
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| tracing::info!(
+            old_render = before.0, old_allocation = before.1,
+            render = 0.5, allocation = before.1, "TAA2: experimental render-only half-resolution ratio applied"
+        ));
+    }
+}
+
+fn taa2_scale_override(base: usize, mode: &larp_game::hooks::UpscalerMode) {
+    if std::env::var("LARP_TAA2_SCALE").as_deref() != Ok("0.5")
+        || TAA2_RATIOS.load(Ordering::Acquire) != 0
+    {
+        return;
+    }
+    let f = &mode.taa2_ratios;
+    // SAFETY: hash-specific hook table, verified entry bytes, before title execution.
+    match unsafe { larp_loader::detour(
+        base + f.rva, f.entry, f.rip_relative,
+        taa2_half_ratios as *const () as usize, &TAA2_RATIOS,
+    ) } {
+        Ok(()) => tracing::info!("TAA2: opt-in half-resolution hook installed"),
+        Err(e) => tracing::warn!("TAA2: half-resolution hook not installed: {e}"),
+    }
+}
+
 /// Detours only `frame_upscaler_pick_mode` in the image at `base` so that
 /// Series S falls back from FidelityFX (7) to the title's own TAA2 (6)
 /// when no PC upscaler is active (`LARP_UPSCALER=off` or none ready).
 pub fn upscaler_mode_pick_only(base: usize, mode: &larp_game::hooks::UpscalerMode) -> bool {
+    taa2_scale_override(base, mode);
     if PICK_MODE.load(Ordering::Acquire) != 0 {
         return true;
     }

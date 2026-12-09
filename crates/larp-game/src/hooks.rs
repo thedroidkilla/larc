@@ -396,6 +396,8 @@ pub struct UpscalerMode {
     /// output height)`, the FidelityFX object's render size: the output
     /// size times 0.6667 when the device class is 6, times 1.0 otherwise.
     pub render_size: Function,
+    /// TAA2 mode 6: initializes the current and allocation render ratios.
+    pub taa2_ratios: Function,
     /// `frame_reset_cb_output_render_size()`, the frame reset's callback
     /// that sets the output and the render size from the current settings
     /// and the upscaler's answer: the first that makes anything again
@@ -1783,6 +1785,12 @@ const HOOKS: &[Hooks] = &[Hooks {
             rva: 0x28E_F680,
             // push r14, rsi, rdi, rbx.
             entry: &[0x41, 0x56, 0x56, 0x57, 0x53],
+            rip_relative: &[],
+        },
+        taa2_ratios: Function {
+            rva: 0x28F_1E70,
+            // push rsi; sub rsp, 20h; mov rsi, rcx.
+            entry: &[0x56, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xCE],
             rip_relative: &[],
         },
         reset_sizes: Function {
