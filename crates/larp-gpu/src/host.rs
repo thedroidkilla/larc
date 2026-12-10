@@ -15510,6 +15510,7 @@ impl Meter {
                 larp_core::runinfo::set("card memory", line.trim_start());
                 tracing::info!("{line}");
             }
+            crate::list::retention_line();
             crate::reflex::line();
             crate::cardzones::report();
             crate::mesh_rest::line(frames);

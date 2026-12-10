@@ -314,6 +314,28 @@ unsafe impl Send for Idle {}
 /// graphics kernel's time to free them).
 static IDLE: std::sync::Mutex<(Vec<Idle>, u64)> = std::sync::Mutex::new((Vec::new(), 0));
 
+/// Observe retention without changing list or allocator lifetimes. Each pool
+/// is sampled separately; never wait for a pool or hold two pool locks.
+pub(crate) fn retention_line() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let (idle, idle_scratch_bytes) = match IDLE.try_lock() {
+        Ok(pool) => (pool.0.len(), pool.1),
+        Err(_) => return,
+    };
+    let dropped = match KEPT_DROPPED.try_lock() {
+        Ok(pool) => pool.len(),
+        Err(_) => return,
+    };
+    let Some((allocators, free_direct, free_copy)) = crate::allocators::retention_snapshot() else { return };
+    tracing::info!(
+        "command memory retention: host lists alive={} idle={idle} dropped_kept={dropped} idle_scratch_bytes={idle_scratch_bytes}; lists made={} preludes made={} never_reset={}; allocators alive={allocators} free_direct={free_direct} free_copy={free_copy}",
+        crate::host::ALIVE[0].load(Relaxed),
+        crate::host::LISTS[0].load(Relaxed),
+        crate::host::LISTS[1].load(Relaxed),
+        crate::host::LISTS[3].load(Relaxed),
+    );
+}
+
 /// The most host lists kept idle, and the most upload memory they may keep
 /// between them (a list keeps no scratch chunks over a reset). The count is
 /// above what a frame's flights hold at once, not a budget: a list dropped

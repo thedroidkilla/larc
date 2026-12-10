@@ -338,6 +338,12 @@ pub(crate) fn skipped_untouched() {
     UNTOUCHED.fetch_add(1, Relaxed);
 }
 
+/// Non-blocking snapshot of the free allocator pools and total live allocators.
+pub(crate) fn retention_snapshot() -> Option<(u64, usize, usize)> {
+    let free = FREE.try_lock().ok()?;
+    Some((COUNTS[ALIVE].load(Relaxed), free[DIRECT].len(), free[COPY].len()))
+}
+
 /// The report's line, per frame (every build, beside the host objects
 /// made).
 pub(crate) fn log(frames: f64) {
