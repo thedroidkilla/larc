@@ -15511,6 +15511,7 @@ impl Meter {
                 tracing::info!("{line}");
             }
             crate::list::retention_line();
+            crate::barriers::dedup_line();
             crate::reflex::line();
             crate::cardzones::report();
             crate::mesh_rest::line(frames);

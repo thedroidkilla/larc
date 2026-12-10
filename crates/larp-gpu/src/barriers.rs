@@ -85,6 +85,7 @@ use windows::Win32::Graphics::Direct3D12::{
     D3D12_GLOBAL_BARRIER, D3D12_TEXTURE_BARRIER, ID3D12GraphicsCommandList, ID3D12GraphicsCommandList7, ID3D12Resource,
 };
 use windows::core::Interface;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::host::HostList;
 
@@ -417,6 +418,86 @@ pub(crate) fn depth_written(texture: &crate::resource::HostTexture) -> [Texture;
 pub(crate) struct Global {
     pub(crate) sync: [u32; 2],
     pub(crate) access: [u32; 2],
+}
+
+// This experiment changes only the already-translated global barrier group.
+// A repeated adjacent entry with exactly the same sync/access pair does not
+// introduce new GPU commands or a resource-layout transition. Never combine
+// differing entries, reorder entries, or cross a title call boundary.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GlobalDedup {
+    Off,
+    Audit,
+    On,
+}
+
+fn global_dedup_mode() -> GlobalDedup {
+    static MODE: std::sync::OnceLock<GlobalDedup> = std::sync::OnceLock::new();
+    *MODE.get_or_init(|| {
+        let mode = match std::env::var("LARP_GLOBAL_BARRIER_DEDUP").as_deref() {
+            Ok("1" | "on") => GlobalDedup::On,
+            Ok("audit") => GlobalDedup::Audit,
+            _ => GlobalDedup::Off,
+        };
+        if mode != GlobalDedup::Off {
+            tracing::info!(enabled = mode == GlobalDedup::On, "global barrier dedup experiment");
+        }
+        mode
+    })
+}
+
+static DEDUP_INPUT: AtomicU64 = AtomicU64::new(0);
+static DEDUP_REDUNDANT: AtomicU64 = AtomicU64::new(0);
+
+fn adjacent_repeats(globals: &[Global]) -> usize {
+    globals.windows(2).filter(|pair| pair[0] == pair[1]).count()
+}
+
+fn dedup_globals(globals: &mut Vec<Global>) -> usize {
+    let before = globals.len();
+    globals.dedup();
+    before - globals.len()
+}
+
+fn experiment_globals(globals: &mut Vec<Global>) {
+    let mode = global_dedup_mode();
+    if mode == GlobalDedup::Off || globals.is_empty() {
+        return;
+    }
+    let before = globals.len();
+    let redundant = match mode {
+        GlobalDedup::On => dedup_globals(globals),
+        GlobalDedup::Audit => adjacent_repeats(globals),
+        GlobalDedup::Off => unreachable!(),
+    };
+    DEDUP_INPUT.fetch_add(before as u64, Ordering::Relaxed);
+    DEDUP_REDUNDANT.fetch_add(redundant as u64, Ordering::Relaxed);
+}
+
+pub(crate) fn dedup_line() {
+    let mode = global_dedup_mode();
+    if mode == GlobalDedup::Off {
+        return;
+    }
+    let input = DEDUP_INPUT.load(Ordering::Relaxed);
+    let redundant = DEDUP_REDUNDANT.load(Ordering::Relaxed);
+    tracing::info!(input, redundant, removed = if mode == GlobalDedup::On { redundant } else { 0 },
+        "global barrier dedup: cumulative title-group entries");
+}
+
+#[cfg(test)]
+#[test]
+fn global_dedup_preserves_order_and_distinct_scopes() {
+    let a = Global { sync: [SYNC_ALL, SYNC_COPY], access: [ACCESS_COMMON, ACCESS_COPY_DEST] };
+    let b = Global { sync: [SYNC_ALL, SYNC_COPY], access: [ACCESS_COMMON, ACCESS_COPY_SOURCE] };
+    let c = Global { sync: [SYNC_COPY, SYNC_COPY], access: [ACCESS_COMMON, ACCESS_COPY_SOURCE] };
+    let mut input = vec![a, a, b, b, c, a, a];
+    assert_eq!(adjacent_repeats(&input), 3);
+    assert_eq!(dedup_globals(&mut input), 3);
+    assert_eq!(input, vec![a, b, c, a]);
+    assert_eq!(dedup_globals(&mut input), 0);
+    assert_eq!(dedup_globals(&mut Vec::new()), 0);
+    assert_eq!(dedup_globals(&mut vec![a]), 0);
 }
 
 /// What a group of an unknown type or an entry with a value outside the
@@ -1140,6 +1221,7 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
         self::read(count, groups, read);
         read.widen();
         read.host_access();
+        experiment_globals(&mut read.kept);
         #[cfg(feature = "diagnostics")]
         list.note_op(|| {
             let recorded = if read.kept.is_empty() && read.textures.is_empty() {
