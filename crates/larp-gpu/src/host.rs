@@ -17588,13 +17588,22 @@ impl Host {
         // (#1325: the title's first window went at frame 3 and another took
         // its place). Presents to a dead window show nothing, so the visible
         // one stayed white: make the swap chain again for the current window.
+        // A fallback window can be made before the title shows its own window.
+        // Periodically look for the real title window while that fallback is in
+        // use. Do not rebuild on ordinary focus changes or small dialogs.
+        let late_title = presenter.as_ref().and_then(|p| {
+            (is_fallback_window(p.hwnd) && frame.is_multiple_of(16))
+                .then(title_window)
+                .flatten()
+        });
         if let Some(p) = presenter.as_ref()
-            && !window_alive(p.hwnd)
+            && (!window_alive(p.hwnd) || late_title.is_some())
         {
             tracing::warn!(
                 hwnd = format_args!("{:p}", p.hwnd.0),
                 frame,
-                "swap chain: its window was destroyed; making it again for the title's current window"
+                late_title = late_title.map(|h| h.0 as usize),
+                "swap chain: its window went away or a late title window appeared; making it again"
             );
             // As before a resize: nothing of ours still holds a back buffer.
             settle_now(WHY_SYNC);
@@ -17606,7 +17615,7 @@ impl Host {
             *presenter = None;
         }
         if presenter.is_none() {
-            *presenter = match self.presenter(width, height, format) {
+            *presenter = match self.presenter(width, height, format, late_title) {
                 Ok(p) => Some(p),
                 Err(e) => {
                     tracing::warn!(error = %e, "swap chain: not made");
@@ -17800,8 +17809,9 @@ impl Host {
         width: u32,
         height: u32,
         format: DXGI_FORMAT,
+        preferred: Option<HWND>,
     ) -> windows::core::Result<Presenter> {
-        let hwnd = match title_window() {
+        let hwnd = match preferred.filter(|&h| window_alive(h)).or_else(title_window) {
             Some(hwnd) => hwnd,
             None => window(width, height)?,
         };
@@ -17915,6 +17925,11 @@ impl Host {
                 tracing::warn!(error = %e, "window: DXGI still handles Alt+Enter (its full-screen state shows nothing)");
             }
             SHOWN_IN.store(hwnd.0 as usize, Ordering::Release);
+            tracing::info!(hwnd = hwnd.0 as usize, fallback = is_fallback_window(hwnd),
+                "presentation window selected");
+            // Retire only our own fallback, on its owning thread, after the
+            // replacement swap chain is live. Never close a title window here.
+            retire_fallback_except(hwnd);
             // Apply startup display mode (`LARP_DISPLAY_MODE=borderless|fullscreen|windowed`)
             // asynchronously via PostMessageW to the window thread so we never deadlock the
             // Win32 message loop from the render thread (Issue #31 & Wine PR #23).
@@ -17970,29 +17985,86 @@ fn window_alive(hwnd: HWND) -> bool {
     unsafe { IsWindow(Some(hwnd)) }.as_bool()
 }
 
+/// The layer-created fallback, not a window made by the title.
+static FALLBACK_WINDOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn is_fallback_window(hwnd: HWND) -> bool {
+    let fallback = FALLBACK_WINDOW.load(Ordering::Acquire);
+    fallback != 0 && fallback == hwnd.0 as usize
+}
+
+/// Prefer a substantial, unowned visible title window, not an auxiliary tool
+/// window or our own fallback. Rank by client area, not foreground/Z order.
+fn title_window_score(width: i32, height: i32, owned: bool, tool: bool, fallback: bool) -> Option<u64> {
+    (!owned && !tool && !fallback && width >= 640 && height >= 360)
+        .then(|| width as u64 * height as u64)
+}
+
 fn title_window() -> Option<HWND> {
     extern "system" fn visit(hwnd: HWND, found: LPARAM) -> windows::core::BOOL {
         let mut process = 0;
-        // SAFETY: a window handle from the enumeration; `found` is ours.
+        // SAFETY: a window handle from enumeration; found is our local pair.
         unsafe {
             GetWindowThreadProcessId(hwnd, Some(&mut process));
             if process == windows::Win32::System::Threading::GetCurrentProcessId()
                 && IsWindowVisible(hwnd).as_bool()
             {
-                *(found.0 as *mut Option<HWND>) = Some(hwnd);
-                return false.into();
+                let mut rect = RECT::default();
+                if GetClientRect(hwnd, &mut rect).is_ok() {
+                    let owned = GetWindowLongPtrW(hwnd, GWLP_HWNDPARENT) != 0;
+                    let tool = (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0) != 0;
+                    if let Some(score) = title_window_score(
+                        rect.right - rect.left, rect.bottom - rect.top, owned, tool, is_fallback_window(hwnd),
+                    ) {
+                        let best = &mut *(found.0 as *mut (Option<HWND>, u64));
+                        if score > best.1 {
+                            *best = (Some(hwnd), score);
+                        }
+                    }
+                }
             }
         }
         true.into()
     }
-    let mut found: Option<HWND> = None;
-    // SAFETY: the callback only writes `found`, which outlives the call.
+    let mut found = (None, 0u64);
+    // SAFETY: the synchronous callback only writes found.
     let _ = unsafe { EnumWindows(Some(visit), LPARAM(&raw mut found as isize)) };
-    found
+    found.0
+}
+
+#[cfg(test)]
+#[test]
+fn title_window_score_excludes_fallback_and_auxiliary_windows() {
+    assert_eq!(title_window_score(1920, 1080, false, false, false), Some(2073600));
+    assert_eq!(title_window_score(1920, 1080, false, false, true), None);
+    assert_eq!(title_window_score(1920, 1080, true, false, false), None);
+    assert_eq!(title_window_score(1920, 1080, false, true, false), None);
+    assert_eq!(title_window_score(400, 300, false, false, false), None);
+    assert!(title_window_score(1280, 720, false, false, false)
+        < title_window_score(1920, 1080, false, false, false));
+}
+
+const WM_APP_RETIRE_FALLBACK: u32 = 0x8000 + 0x4D;
+
+fn retire_fallback_except(shown: HWND) {
+    let fallback = FALLBACK_WINDOW.load(Ordering::Acquire);
+    if fallback != 0 && fallback != shown.0 as usize {
+        // SAFETY: asynchronous message to the layer's own window thread.
+        if let Err(error) = unsafe {
+            PostMessageW(Some(HWND(fallback as *mut _)), WM_APP_RETIRE_FALLBACK, WPARAM(0), LPARAM(0))
+        } {
+            tracing::warn!(%error, "could not retire fallback presentation window");
+        }
+    }
 }
 
 /// The window the swap chain shows the picture in; 0 before there is one.
 static SHOWN_IN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The authoritative input window once the swap chain is live; zero before.
+pub fn presentation_window() -> usize {
+    SHOWN_IN.load(Ordering::Acquire)
+}
 
 /// Client-area dimensions (`[width, height]`) of the window the swap chain presents into.
 pub(crate) fn shown_client_size() -> Option<[u32; 2]> {
@@ -19033,12 +19105,21 @@ pub(crate) fn transition(
 
 /// A window of the given client size, owned by its own message thread.
 fn window(width: u32, height: u32) -> windows::core::Result<HWND> {
+    // A failed attempt to migrate may leave a usable fallback. Reuse it.
+    let existing = HWND(FALLBACK_WINDOW.load(Ordering::Acquire) as *mut _);
+    if !existing.0.is_null() && window_alive(existing) {
+        return Ok(existing);
+    }
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .name("larp-window".into())
         .spawn(move || {
             let made = make_window(width, height);
             let ok = made.is_ok();
+            if let Ok(hwnd) = made.as_ref() {
+                FALLBACK_WINDOW.store(hwnd.0 as usize, Ordering::Release);
+                tracing::info!(hwnd = hwnd.0 as usize, "created fallback presentation window");
+            }
             let _ = sender.send(made.map(|h| h.0 as usize));
             if ok {
                 pump();
@@ -19113,6 +19194,21 @@ extern "system" fn window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    if message == WM_APP_RETIRE_FALLBACK {
+        if is_fallback_window(hwnd) && presentation_window() != hwnd.0 as usize {
+            // SAFETY: our window's procedure runs on its owner thread.
+            // DestroyWindow delivers teardown messages, not WM_CLOSE (which
+            // would suspend the title).
+            if unsafe { DestroyWindow(hwnd) }.is_ok() {
+                let _ = FALLBACK_WINDOW.compare_exchange(
+                    hwnd.0 as usize, 0, Ordering::AcqRel, Ordering::Acquire,
+                );
+                unsafe { PostQuitMessage(0) };
+                tracing::info!(hwnd = hwnd.0 as usize, "retired fallback presentation window");
+            }
+        }
+        return LRESULT(0);
+    }
     if handle_presenter_window_proc(hwnd.0, message, wparam.0, lparam.0) {
         return LRESULT(0);
     }

@@ -2447,7 +2447,7 @@ fn clip_cursor_to_client_center(hwnd: windows_sys::Win32::Foundation::HWND) {
 pub fn set_capture(hwnd: windows_sys::Win32::Foundation::HWND, capture: bool) -> bool {
     let target = hwnd as usize;
     if capture {
-        if target == 0 {
+        if target == 0 || !accepts_presentation_input(larp_gpu::presentation_window(), target) {
             return false;
         }
         let _state_guard = CAPTURE_STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -2559,6 +2559,23 @@ fn should_hide_pad_cursor(message: u32, lparam: isize, foreground: bool) -> bool
     message == wm::WM_SETCURSOR && foreground && (lparam as u16) == wm::HTCLIENT as u16
 }
 
+/// Before presentation exists, retain the startup input behavior. Once the
+/// swap chain is live, only its window may acquire input.
+#[cfg(windows)]
+fn accepts_presentation_input(shown: usize, target: usize) -> bool {
+    shown == 0 || shown == target
+}
+
+#[cfg(all(windows, test))]
+#[test]
+fn presentation_input_follows_the_live_swap_chain() {
+    assert!(accepts_presentation_input(0, 1));
+    assert!(accepts_presentation_input(1, 1));
+    assert!(!accepts_presentation_input(1, 2));
+    assert!(!accepts_presentation_input(2, 1));
+    assert!(accepts_presentation_input(2, 2));
+}
+
 #[cfg(windows)]
 pub fn handle_window_message(
     hwnd: windows_sys::Win32::Foundation::HWND,
@@ -2576,6 +2593,15 @@ pub fn handle_window_message(
     } else {
         false
     };
+    let shown = larp_gpu::presentation_window();
+    let teardown = matches!(message, wm::WM_DESTROY | wm::WM_NCDESTROY | wm::WM_KILLFOCUS)
+        || (message == wm::WM_ACTIVATE && (wparam & 0xFFFF) == 0);
+    if !accepts_presentation_input(shown, target) && !teardown {
+        if owns_capture(target) {
+            set_capture(hwnd, false);
+        }
+        return false;
+    }
     if !mnk_enabled() {
         if owns_capture(target) {
             MAP_RELEASED.store(false, Ordering::Relaxed);
@@ -2591,9 +2617,14 @@ pub fn handle_window_message(
     }
     if target != 0
         && !matches!(message, wm::WM_INPUT | wm::WM_DESTROY | wm::WM_NCDESTROY)
-        && raw_input_hwnd() == 0
+        && !teardown
+        && (raw_input_hwnd() == 0 || (shown == target && raw_input_hwnd() != target))
     {
-        let _ = register_raw_mouse_if_unset(target);
+        if shown == target {
+            let _ = register_raw_mouse_for(target);
+        } else {
+            let _ = register_raw_mouse_if_unset(target);
+        }
     }
 
     // Fast path for high-rate captured `WM_INPUT` packets: skip `mapmouse::is_map_active()`
