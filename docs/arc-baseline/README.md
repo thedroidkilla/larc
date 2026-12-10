@@ -27,7 +27,7 @@ The recorded baseline was built with Rust 1.98.1, MSVC x64, Windows SDK 10.0.261
 
 ## Validation
 
-Nine targeted regression tests passed, including Intel Arc B570 descriptor retirement. In the isolated warm-cache run, 94,231 pipelines initialized, no shader-cache misses, no dropped draws during sampled gameplay, and normal shutdown. User reported unchanged visuals. Native gameplay averaged 10.71 FPS over 34 clean samples; no gameplay speedup over the earlier command-retention build was established. PR #3883 and global native FP16 were excluded. Barycentric audit did not change production source.
+Nine targeted regression tests passed, including Intel Arc B570 descriptor retirement. In the isolated warm-cache run, 94,231 pipelines initialized, no shader-cache misses, no dropped draws during sampled gameplay, and normal shutdown. User reported unchanged visuals. Native gameplay averaged 10.71 FPS over 34 clean samples; no controlled gameplay speedup over official LarpCity has been established. PR #3883 and global native FP16 were excluded. Barycentric audit did not change production source.
 
 ### Measured performance (Intel Arc B570)
 
@@ -50,7 +50,7 @@ Driver 32.0.101.9175; Series S, 1440p output, 50% internal render scale, XeSS co
 
 In the separate synthetic descriptor tracking benchmark, 1,000 unchanged-slot updates took 8.52 us/pass versus 331.21 us/pass for take/put (approximately 38.9x less time). This is not a gameplay FPS improvement.
 
-See [BENCHMARKS.md](../../BENCHMARKS.md) for the full methodology, prior local-build comparison, hardware validation and limitations.
+See [BENCHMARKS.md](../../BENCHMARKS.md) for the full methodology, hardware validation and limitations.
 
 Portability changes to the INI paths and launcher are not a new gameplay benchmark. A fresh cache may take substantial time to populate. Do not infer performance equivalence from a configuration-only check.
 

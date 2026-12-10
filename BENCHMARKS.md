@@ -7,28 +7,28 @@ These are measured results from the local Intel Arc test system on December 10, 
 - GPU: Intel Arc B570, driver 32.0.101.9175, 10,146 MB reported dedicated memory; 9,377 MB process GPU budget during the hardware regression test.
 - Series S console target; 2560 x 1440 output, 0.5 render scale (1280 x 720), 60 FPS cap, motion blur off.
 - FSR interface with OptiScaler configured for XeSS and XeFG (3 interpolated frames, 4x when active). LARP's own frame generation disabled. Actual generated/displayed FPS was not measured.
-- Isolated warm cache and original save copy. Gameplay scenes and workloads were not identical between runs.
+- Isolated warm cache and original save copy. Gameplay samples are from one local session, not a controlled benchmark.
 - See [the baseline profile](docs/arc-baseline/README.md) for all settings and dependency details.
 
 ## Native gameplay performance
 
-| Metric | Current baseline (34 samples) | Prior command-retention build (54 samples) |
-|---|---:|---:|
-| Average native FPS | 10.71 | 11.36 |
-| Sampled FPS range | 8.3-18.3 | 8.7-27.4 |
-| Average frame time | 95.69 ms | 91.55 ms |
-| Sampled frame-time range | 54.7-120.2 ms | 36.5-114.4 ms |
-| Average CPU preparation time | 7.93 ms | 6.70 ms |
-| Average GPU time | 82.15 ms | 79.36 ms |
-| Average reported GPU busy | 99.35% | 99.50% |
-| Average draws per frame | 4,600.24 | 4,064.67 |
-| Dropped draws per frame in included samples | 0 | 0 |
+| Metric | Current baseline (34 samples) |
+|---|---:|
+| Average native FPS | 10.71 |
+| Sampled FPS range | 8.3-18.3 |
+| Average frame time | 95.69 ms |
+| Sampled frame-time range | 54.7-120.2 ms |
+| Average CPU preparation time | 7.93 ms |
+| Average GPU time | 82.15 ms |
+| Average reported GPU busy | 99.35% |
+| Average draws per frame | 4,600.24 |
+| Dropped draws per frame in included samples | 0 |
 
-Current build: b77456b, including descriptor lifetime fixes, retention diagnostics and PRs #4178/#4726. Prior build: 6525ff9 (command-retention diagnostics). Both are local LARC builds; neither is an unmodified official LarpCity control.
+Current build: b77456b, including descriptor lifetime fixes, retention diagnostics and PRs #4178/#4726.
 
 Method: parse periodic `larp_gpu::host` reports and retain samples with at least 1,000 draws/frame, zero dropped draws and zero pending host pipelines. Means are arithmetic means of the reported samples, not individual-frame percentiles; the ranges are minima/maxima of those reports, not 1% lows. FPS excludes generated frames. These selected samples do not describe every frame or startup stutter.
 
-The current run had about 13.2% more draws per frame on average. GPU busy was near saturation in both runs. The comparison is observational and does **not** establish a gameplay FPS improvement or regression caused by the changes.
+The measured run was GPU-bound. No controlled comparison against official LarpCity has been performed; these results do not establish a gameplay speedup.
 
 ## Warm-cache initialization
 
