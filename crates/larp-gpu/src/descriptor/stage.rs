@@ -2669,7 +2669,7 @@ mod tests {
         let heap_obj: ID3D12DescriptorHeap = unsafe { device.CreateDescriptorHeap(&desc) }.unwrap();
         let base = unsafe { heap_obj.GetCPUDescriptorHandleForHeapStart() };
         let step = unsafe { device.GetDescriptorHandleIncrementSize(desc.Type) };
-        use_region(&heap_obj, base.ptr, step, 1, 2, None);
+        use_region(&heap_obj, base.ptr, step, 1, 2, None, None);
         let heap = heap().unwrap();
         assert!(region_in(&heap_obj));
         let buffer = crate::host::host().unwrap().upload_buffer(crate::hostmem::Pool::Bind, 256).unwrap().0;
