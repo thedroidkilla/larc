@@ -1,6 +1,6 @@
 # LarpCity (`larp`)
 
-**LARC Intel Arc fork:** [Baseline runtime configuration and launch instructions](docs/arc-baseline/README.md). This fork preserves the upstream project and license.
+**LARC Intel Arc fork:** [Baseline runtime configuration and launch instructions](docs/arc-baseline/README.md). This fork preserves the upstream project and license. **[Benchmark results and validation](BENCHMARKS.md).**
 
 [![CI](https://github.com/larpcity/larp/actions/workflows/ci.yml/badge.svg)](https://github.com/larpcity/larp/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/larpcity/larp?label=latest%20stable)](https://github.com/larpcity/larp/releases/latest)

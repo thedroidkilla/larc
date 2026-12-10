@@ -29,6 +29,29 @@ The recorded baseline was built with Rust 1.98.1, MSVC x64, Windows SDK 10.0.261
 
 Nine targeted regression tests passed, including Intel Arc B570 descriptor retirement. In the isolated warm-cache run, 94,231 pipelines initialized, no shader-cache misses, no dropped draws during sampled gameplay, and normal shutdown. User reported unchanged visuals. Native gameplay averaged 10.71 FPS over 34 clean samples; no gameplay speedup over the earlier command-retention build was established. PR #3883 and global native FP16 were excluded. Barycentric audit did not change production source.
 
+### Measured performance (Intel Arc B570)
+
+| Metric | Result |
+|---|---:|
+| Clean gameplay samples | 34 |
+| Average native FPS | 10.71 |
+| Sampled native FPS range | 8.3-18.3 |
+| Average frame time | 95.69 ms |
+| Sampled frame-time range | 54.7-120.2 ms |
+| Average CPU preparation | 7.93 ms |
+| Average GPU time | 82.15 ms |
+| Average reported GPU busy | 99.35% |
+| Average draws/frame | 4,600.24 |
+| Pipelines initialized | 94,231 |
+| Shader cache misses (warm startup) | 0 |
+| Dropped draws in included gameplay samples | 0 |
+
+Driver 32.0.101.9175; Series S, 1440p output, 50% internal render scale, XeSS configured through OptiScaler. Samples include at least 1,000 draws/frame and zero dropped draws or pending host pipelines. These are native, periodic gameplay measurements, not generated FPS or 1% lows.
+
+In the separate synthetic descriptor tracking benchmark, 1,000 unchanged-slot updates took 8.52 us/pass versus 331.21 us/pass for take/put (approximately 38.9x less time). This is not a gameplay FPS improvement.
+
+See [BENCHMARKS.md](../../BENCHMARKS.md) for the full methodology, prior local-build comparison, hardware validation and limitations.
+
 Portability changes to the INI paths and launcher are not a new gameplay benchmark. A fresh cache may take substantial time to populate. Do not infer performance equivalence from a configuration-only check.
 
 Launcher validation: PowerShell syntax checked. The development PC's execution policy prevented running the script; no policy settings were changed. The launcher has not been gameplay-tested. If your policy disallows scripts, apply the provided configuration manually according to your local policy.
