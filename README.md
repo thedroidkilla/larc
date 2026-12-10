@@ -1,6 +1,6 @@
 # LarpCity (`larp`)
 
-**LARC Intel Arc fork:** [Baseline runtime configuration and launch instructions](docs/arc-baseline/README.md). This fork preserves the upstream project and license. **[Benchmark results and validation](BENCHMARKS.md).**
+**LARC Intel Arc fork:** Current validated baseline on Intel Arc B570: **12.83 native FPS, 79.77 ms average frame time** (42 selected warm-cache gameplay samples, December 10, 2026). [Build and baseline configuration](docs/arc-baseline/README.md) | [Benchmark results and experimental findings](BENCHMARKS.md). Native FPS excludes generated frames; separate gameplay sessions are not a controlled speedup benchmark. This source-only fork preserves the upstream project and license.
 
 [![CI](https://github.com/larpcity/larp/actions/workflows/ci.yml/badge.svg)](https://github.com/larpcity/larp/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/larpcity/larp?label=latest%20stable)](https://github.com/larpcity/larp/releases/latest)

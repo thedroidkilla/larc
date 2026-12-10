@@ -42,7 +42,7 @@ $variables = @{}
 foreach ($line in (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'runtime-environment.txt'))) {
     if ($line -match '^(LARP_[A-Z0-9_]+)=(.*)$') { $variables[$Matches[1]] = Expand-Profile $Matches[2] }
 }
-if ($variables.Count -ne 22) { throw 'Unexpected environment variable count' }
+if ($variables.Count -ne 23) { throw 'Unexpected environment variable count' }
 New-Item -ItemType Directory -Path $DataDir,$CacheDir -Force | Out-Null
 foreach ($file in $files) {
     New-Item -ItemType Directory -Path (Split-Path -Parent $file.Destination) -Force | Out-Null
